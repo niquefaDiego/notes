@@ -45,10 +45,13 @@ notes --help
 
    ```powershell
    # Open a single file (e.g. a project to-do list)
-   notes Spec\ExampleTodoFile.md
+   notes specs\ExampleTodoFile.md
 
    # Recursively load all .md files in a directory (defaults to current directory)
    notes C:\path\to\my-notes
+
+   # Load matching notes and their ancestors, preserving the tree
+   notes MyNotes.md --where "priority = 'low'"
    ```
 
 2. **Configure your default editor (optional):**
@@ -86,7 +89,7 @@ Overview of the project.
 
 ## Design
 
-- priority: highest
+- priority: critical
 - deadline: 2027-01-10
 
 Make a C4 design diagram for the solution.
@@ -100,6 +103,21 @@ Make a C4 design diagram for the solution.
 
 Define all Azure resources in Bicep files.
 ```
+
+---
+
+## Filtering Notes
+
+Use `--where` with a KQL predicate to load matching notes and their full ancestor chain, even when those ancestors do not match. Other notes are excluded; the tree and original document order are preserved. Matching a parent does not automatically include its descendants.
+
+```powershell
+notes MyNotes.md --where "priority = 'low'"
+notes specs\ExampleTodoFile.md --where "priority == 'high' and isnotempty(deadline)"
+```
+
+Both `=` and KQL's `==` are accepted for equality in `--where`. Other KQL expressions and built-in columns are supported too. Supply only the predicate, not a table name or pipeline. The filter is reapplied when reloading or returning from the editor, and runs before `--query` when both flags are supplied.
+
+Priority colors are green for `low`, yellow for `medium`, light red for `high`, and red for `critical`. Other values have no priority coloring.
 
 ---
 
@@ -146,10 +164,10 @@ Pass a `.kql` file or an inline query string with `-q` / `--query`, and choose J
 notes C:\path\to\my-notes -q queries\upcoming.kql -f csv
 
 # Inline query (JSON output)
-notes Spec\ExampleTodoFile.md -q "ExampleTodoFile | where priority == 'high' | project `$title, deadline | sort by deadline asc"
+notes specs\ExampleTodoFile.md -q "ExampleTodoFile | where priority == 'high' | project `$title, deadline | sort by deadline asc"
 
 # Filter by parent and summarize
-notes Spec\ExampleTodoFile.md -q "ExampleTodoFile | where `$parent.`$title == 'Infrastructure' | summarize count() by priority" -f json
+notes specs\ExampleTodoFile.md -q "ExampleTodoFile | where `$parent.`$title == 'Infrastructure' | summarize count() by priority" -f json
 
 # Query across all loaded Markdown files with union *
 notes C:\path\to\my-notes -q "union withsource=TableName * | where isnotempty(deadline) | sort by todatetime(deadline) asc | take 10" -f csv

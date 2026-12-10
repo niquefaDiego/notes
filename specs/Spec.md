@@ -42,6 +42,10 @@ No need to implement any plotting. Results can be printed as CSV or JSON, depend
 
 ## Features
 
+- Priorities are `low`, `medium`, `high`, and `critical`. Only these values receive priority coloring.
+
+- The optional `--where` CLI flag accepts a KQL predicate (with `=` or `==` for equality). Only matching notes and their complete ancestor chains are loaded, preserving the tree and document order. Nonmatching descendants and siblings are excluded. The filter is reapplied on reload and after editing, and also applies before `--query` runs.
+
 - By opening the `todo` CLI application. I can see the titles of my todo items in a TUI on the terminal. I should be able to explore the items. The navigation should allow me to see only the 2 top levels of TODOs first, and then I can expand and colapse the child items. With the `Enter` key I will open the text editor (By default it is neovim, and open it into the specific line where the TODO item is). When I open close neovim I should be back to my `todo` TUI application.
 
 - I can run a `.kql` file by passing it as a command line argument.

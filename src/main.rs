@@ -8,7 +8,7 @@ use notes::cli::{Cli, Commands, ConfigAction};
 use notes::config::AppConfig;
 use notes::kql::output::format_result;
 use notes::kql::run_query;
-use notes::loader::load_workspace;
+use notes::loader::load_workspace_filtered;
 use notes::tui::run_tui;
 
 fn main() -> ExitCode {
@@ -29,7 +29,8 @@ fn run() -> Result<(), String> {
     }
 
     let target_path = cli.path.unwrap_or_else(|| PathBuf::from("."));
-    let workspace = load_workspace(&target_path).map_err(|e| e.to_string())?;
+    let workspace = load_workspace_filtered(&target_path, cli.where_clause.as_deref())
+        .map_err(|e| e.to_string())?;
 
     if let Some(query_arg) = cli.query {
         let query_text = resolve_query_text(&query_arg)?;
@@ -43,7 +44,8 @@ fn run() -> Result<(), String> {
     }
 
     let config = AppConfig::load().map_err(|e| e.to_string())?;
-    run_tui(&target_path, workspace, config.editor).map_err(|e| e.to_string())?;
+    run_tui(&target_path, workspace, config.editor, cli.where_clause.as_deref())
+        .map_err(|e| e.to_string())?;
     Ok(())
 }
 

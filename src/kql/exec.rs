@@ -164,7 +164,7 @@ impl<'a> Env<'a> {
 }
 
 /// Builds a KQL table from one or more NoteFiles sharing the same table name.
-fn build_table_from_files(files: &[&NoteFile]) -> TableResult {
+pub(crate) fn build_table_from_files(files: &[&NoteFile]) -> TableResult {
     // Collect all user-defined property keys across all items in these files.
     let mut user_props: Vec<String> = Vec::new();
     for file in files {

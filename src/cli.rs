@@ -17,6 +17,10 @@ pub struct Cli {
     #[arg(short = 'q', long = "query", value_name = "FILE_OR_QUERY")]
     pub query: Option<String>,
 
+    /// Load notes matching a KQL predicate, including their ancestors
+    #[arg(long = "where", value_name = "PREDICATE")]
+    pub where_clause: Option<String>,
+
     /// Output format for KQL query results
     #[arg(short = 'f', long = "format", value_enum, default_value_t = OutputFormat::Json)]
     pub format: OutputFormat,

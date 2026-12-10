@@ -6,15 +6,15 @@ use tempfile::TempDir;
 
 use notes::config::{AppConfig, DEFAULT_EDITOR};
 use notes::editor::build_editor_invocation;
-use notes::loader::load_workspace;
+use notes::loader::{load_workspace, load_workspace_filtered};
 use notes::parser::parse_markdown;
 use notes::tui::state::{AppAction, AppState};
 
 #[test]
 fn parses_example_todo_file() {
-    let path = Path::new("Spec/ExampleTodoFile.md");
-    let content = fs::read_to_string(path).expect("ExampleTodoFile.md should exist");
-    let parsed = parse_markdown(path, &content).expect("should parse cleanly");
+    let path = Path::new("specs").join("ExampleTodoFile.md");
+    let content = fs::read_to_string(&path).expect("ExampleTodoFile.md should exist");
+    let parsed = parse_markdown(&path, &content).expect("should parse cleanly");
 
     assert_eq!(parsed.table_name, "ExampleTodoFile");
     assert_eq!(parsed.roots, vec![0]);
@@ -32,7 +32,7 @@ fn parses_example_todo_file() {
     assert_eq!(design.title, "Design");
     assert_eq!(design.level, 2);
     assert_eq!(design.parent, Some(0));
-    assert_eq!(design.properties.get("priority").map(String::as_str), Some("highest"));
+    assert_eq!(design.properties.get("priority").map(String::as_str), Some("critical"));
     assert_eq!(design.properties.get("deadline").map(String::as_str), Some("2027-01-10"));
     assert_eq!(design.body, "Make a C4 design diagram for the solution.");
 
@@ -115,7 +115,7 @@ fn config_roundtrip_and_editor_invocations() {
 
 #[test]
 fn tui_state_expands_top_two_levels_and_handles_vim_keys() {
-    let ws = load_workspace(Path::new("Spec/ExampleTodoFile.md")).unwrap();
+    let ws = load_workspace(&Path::new("specs").join("ExampleTodoFile.md")).unwrap();
     let mut state = AppState::new(ws, "nvim".to_string());
 
     // Top 2 levels visible: MyProject (L1), Design (L2), Infrastructure (L2), Feature work (L2)
@@ -157,4 +157,125 @@ fn tui_state_expands_top_two_levels_and_handles_vim_keys() {
     assert_eq!(state.visible.len(), 1);
     state.handle_key(KeyEvent::new(KeyCode::Char('o'), KeyModifiers::NONE));
     assert_eq!(state.visible.len(), 4);
+}
+
+#[test]
+fn where_filter_keeps_matching_notes_and_all_ancestors_with_valid_tree_indices() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("Notes.md");
+    fs::write(
+        &path,
+        "# Excluded root\n\n## Excluded child\n\n# Root\n\n## Excluded sibling\n\n\
+         ## Parent\n\n### Match\n\n- priority: low\n\n#### Excluded descendant\n\n\
+         ### Other match\n\n- priority: low\n",
+    )
+    .unwrap();
+    let original = load_workspace(&path).unwrap();
+    let ws = load_workspace_filtered(&path, Some("priority = 'low'")).unwrap();
+    let file = &ws.files[0];
+    let titles: Vec<_> = file.items.iter().map(|item| item.title.as_str()).collect();
+    assert_eq!(titles, ["Root", "Parent", "Match", "Other match"]);
+    assert_eq!(file.roots, [0]);
+    assert_eq!(file.items[0].children, [1]);
+    assert_eq!(file.items[1].children, [2, 3]);
+    for (id, item) in file.items.iter().enumerate() {
+        assert_eq!(item.id, id);
+        let source = original.files[0].items.iter().find(|i| i.title == item.title).unwrap();
+        assert_eq!(item.line, source.line);
+        assert_eq!(item.file, source.file);
+        if let Some(parent) = item.parent {
+            assert!(file.items[parent].children.contains(&id));
+        }
+    }
+
+    let mut state = AppState::new(ws, "nvim".into());
+    state.expand_all();
+    assert_eq!(
+        state.visible.iter().map(|node| node.depth).collect::<Vec<_>>(),
+        [0, 1, 2, 2]
+    );
+    state.selected = 2;
+    match state.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)) {
+        AppAction::OpenEditor { file, line } => {
+            assert_eq!(file, path);
+            assert_eq!(line, original.files[0].items[5].line);
+        }
+        other => panic!("expected OpenEditor, got {other:?}"),
+    }
+}
+
+#[test]
+fn where_filter_uses_kql_builtins_and_reapplies_after_file_changes() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("Notes.md");
+    let content = "# Root\n\n## Parent\n\n### Match\n\n- priority: low\n\nText\n";
+    fs::write(&path, content).unwrap();
+    let predicate = "$parent.$title == 'Parent' and $body contains 'Text' and priority in ('low', 'medium')";
+    let ws = load_workspace_filtered(&path, Some(predicate)).unwrap();
+    assert_eq!(ws.files[0].items.len(), 3);
+
+    let mut state = AppState::new(ws, "nvim".into());
+    fs::write(&path, content.replace("priority: low", "priority: high")).unwrap();
+    state.reload_workspace(load_workspace_filtered(&path, Some(predicate)).unwrap());
+    assert!(state.workspace.files[0].items.is_empty());
+    assert!(state.workspace.files[0].roots.is_empty());
+    assert!(state.visible.is_empty());
+    assert!(state.selected_item().is_none());
+}
+
+#[test]
+fn where_filter_handles_multiple_files_and_preserves_unfiltered_behavior() {
+    let dir = TempDir::new().unwrap();
+    fs::create_dir(dir.path().join("nested")).unwrap();
+    for path in [dir.path().join("Notes.md"), dir.path().join("nested").join("Notes.md")] {
+        fs::write(path, "# Same title\n\n## Same child\n\n- priority: low\n").unwrap();
+    }
+    fs::write(dir.path().join("Other.md"), "# Unmatched\n\n- priority: high\n").unwrap();
+    let original = load_workspace(dir.path()).unwrap();
+    let unfiltered = load_workspace_filtered(dir.path(), None).unwrap();
+    assert_eq!(unfiltered.files, original.files);
+    let ws = load_workspace_filtered(dir.path(), Some("priority == 'low'")).unwrap();
+    assert_eq!(ws.files.iter().map(|file| file.items.len()).collect::<Vec<_>>(), [2, 0, 2]);
+
+    let roots_only = load_workspace_filtered(dir.path(), Some("isnull($parent)")).unwrap();
+    for file in roots_only.files {
+        assert_eq!(file.items.len(), 1);
+        assert!(file.items[0].children.is_empty());
+    }
+}
+
+#[test]
+fn priority_coloring_applies_only_to_supported_values() {
+    use ratatui::{backend::TestBackend, style::Color, Terminal};
+
+    let markdown = "# Low\n- priority: low\n\n# Medium\n- priority: medium\n\n\
+        # High\n- priority: high\n\n# Critical\n- priority: critical\n\n\
+        # Legacy\n- priority: highest\n\n# Custom\n- priority: custom\n";
+    let file = parse_markdown(Path::new("Priorities.md"), markdown).unwrap();
+    let state = AppState::new(notes::model::Workspace { files: vec![file] }, "nvim".into());
+    let mut terminal = Terminal::new(TestBackend::new(120, 25)).unwrap();
+    terminal.draw(|frame| notes::tui::ui::draw(frame, &state)).unwrap();
+    let buffer = terminal.backend().buffer();
+    for (label, color) in [
+        ("[low]", Color::Green),
+        ("[medium]", Color::Yellow),
+        ("[high]", Color::LightRed),
+        ("[critical]", Color::Red),
+        ("[highest]", Color::Reset),
+        ("[custom]", Color::Reset),
+    ] {
+        let label: Vec<_> = label.chars().collect();
+        let position = (0..25).find_map(|y| {
+            let line: Vec<_> = (0..50)
+                .map(|x| buffer[(x, y)].symbol().chars().next().unwrap())
+                .collect();
+            line.windows(label.len())
+                .position(|window| window == label)
+                .map(|x| (x as u16, y))
+        });
+        let (x, y) = position.expect("priority label should be rendered");
+        for offset in 0..label.len() {
+            assert_eq!(buffer[(x + offset as u16, y)].fg, color);
+        }
+    }
 }
