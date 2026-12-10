@@ -11,7 +11,7 @@ use notes::loader::load_workspace;
 
 #[test]
 fn queries_example_todo_file_operators_and_builtins() {
-    let ws = load_workspace(Path::new("Spec/ExampleTodoFile.md")).unwrap();
+    let ws = load_workspace(&Path::new("specs").join("ExampleTodoFile.md")).unwrap();
 
     // Basic take
     let res = run_query("ExampleTodoFile | take 3", &ws).unwrap();
@@ -55,13 +55,13 @@ fn queries_example_todo_file_operators_and_builtins() {
 
 #[test]
 fn summarize_let_datetime_mv_expand_and_formats() {
-    let ws = load_workspace(Path::new("Spec/ExampleTodoFile.md")).unwrap();
+    let ws = load_workspace(&Path::new("specs").join("ExampleTodoFile.md")).unwrap();
 
     // Summarize + let
     let q = r#"
         let target = "high";
         ExampleTodoFile
-        | where priority == target or priority == "highest"
+        | where priority == target or priority == "critical"
         | summarize total = count(), titles = make_list($title) by priority
         | sort by total desc
     "#;

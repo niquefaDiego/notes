@@ -63,16 +63,17 @@ fn draw_tree(frame: &mut Frame, state: &AppState, area: Rect) {
             ];
 
             if let Some(priority) = item.properties.get("priority") {
-                let p_color = match priority.to_ascii_lowercase().as_str() {
-                    "highest" | "critical" => Color::Red,
-                    "high" => Color::LightRed,
-                    "medium" => Color::Yellow,
-                    _ => Color::Green,
+                let p_style = match priority.to_ascii_lowercase().as_str() {
+                    "critical" => Style::default().fg(Color::Red),
+                    "high" => Style::default().fg(Color::LightRed),
+                    "medium" => Style::default().fg(Color::Yellow),
+                    "low" => Style::default().fg(Color::Green),
+                    _ => Style::default(),
                 };
                 spans.push(Span::raw(" "));
                 spans.push(Span::styled(
                     format!("[{priority}]"),
-                    Style::default().fg(p_color),
+                    p_style,
                 ));
             }
 

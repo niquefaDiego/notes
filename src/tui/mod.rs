@@ -16,7 +16,7 @@ use ratatui::Terminal;
 use thiserror::Error;
 
 use crate::editor::open_in_editor;
-use crate::loader::load_workspace;
+use crate::loader::load_workspace_filtered;
 use crate::model::Workspace;
 use crate::tui::state::{AppAction, AppState};
 
@@ -46,11 +46,12 @@ pub fn run_tui(
     source_path: &Path,
     workspace: Workspace,
     editor: String,
+    where_clause: Option<&str>,
 ) -> Result<(), TuiError> {
     let mut terminal = setup_terminal()?;
     let mut state = AppState::new(workspace, editor);
 
-    let result = run_loop(&mut terminal, source_path, &mut state);
+    let result = run_loop(&mut terminal, source_path, &mut state, where_clause);
     let _ = restore_terminal(&mut terminal);
     result
 }
@@ -59,6 +60,7 @@ fn run_loop(
     terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
     source_path: &Path,
     state: &mut AppState,
+    where_clause: Option<&str>,
 ) -> Result<(), TuiError> {
     loop {
         terminal.draw(|f| ui::draw(f, state))?;
@@ -71,7 +73,7 @@ fn run_loop(
                 match state.handle_key(key) {
                     AppAction::None => {}
                     AppAction::Quit => break,
-                    AppAction::Reload => match load_workspace(source_path) {
+                    AppAction::Reload => match load_workspace_filtered(source_path, where_clause) {
                         Ok(ws) => {
                             state.reload_workspace(ws);
                             state.status_message = Some("Reloaded workspace.".to_string());
@@ -89,7 +91,7 @@ fn run_loop(
                         if let Err(e) = edit_res {
                             state.status_message = Some(format!("Editor error: {e}"));
                         } else {
-                            match load_workspace(source_path) {
+                            match load_workspace_filtered(source_path, where_clause) {
                                 Ok(ws) => {
                                     state.reload_workspace(ws);
                                     state.status_message =

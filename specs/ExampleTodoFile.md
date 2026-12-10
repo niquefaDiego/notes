@@ -10,7 +10,7 @@ print("Hello MyProject!")
 
 ## Design
 
-- priority: highest
+- priority: critical
 - deadline: 2027-01-10
 
 Make a C4 design diagram for the solution.

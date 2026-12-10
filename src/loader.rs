@@ -4,6 +4,10 @@ use std::path::{Path, PathBuf};
 use thiserror::Error;
 use walkdir::WalkDir;
 
+use crate::kql::eval::{eval_expr, EvalContext};
+use crate::kql::exec::{build_table_from_files, ExecError};
+use crate::kql::parser::parse_predicate;
+use crate::kql::KqlError;
 use crate::model::Workspace;
 use crate::parser::{parse_markdown, ParseError};
 
@@ -20,6 +24,8 @@ pub enum LoadError {
     Walk(#[from] walkdir::Error),
     #[error(transparent)]
     Parse(#[from] ParseError),
+    #[error("invalid --where filter: {0}")]
+    Filter(#[from] KqlError),
 }
 
 fn is_markdown_file(path: &Path) -> bool {
@@ -76,4 +82,60 @@ pub fn load_workspace(path: &Path) -> Result<Workspace, LoadError> {
     }
 
     Ok(Workspace { files })
+}
+
+/// Loads matching notes and their complete ancestor chains in document order.
+pub fn load_workspace_filtered(
+    path: &Path,
+    where_clause: Option<&str>,
+) -> Result<Workspace, LoadError> {
+    let predicate = where_clause
+        .map(parse_predicate)
+        .transpose()
+        .map_err(KqlError::from)?;
+    let mut workspace = load_workspace(path)?;
+    let Some(predicate) = predicate else {
+        return Ok(workspace);
+    };
+
+    let scalars = Default::default();
+    for file in &mut workspace.files {
+        let table = build_table_from_files(&[file]);
+        let mut keep = vec![false; file.items.len()];
+        for (item, row) in file.items.iter().zip(&table.rows) {
+            let ctx = EvalContext { row, scalars: &scalars };
+            if eval_expr(&predicate, &ctx)
+                .map_err(ExecError::from)
+                .map_err(KqlError::from)?
+                .is_truthy()
+            {
+                let mut ancestor = Some(item.id);
+                while let Some(id) = ancestor {
+                    if keep[id] {
+                        break;
+                    }
+                    keep[id] = true;
+                    ancestor = file.items[id].parent;
+                }
+            }
+        }
+
+        // Rebuild arena indices while preserving source locations and tree shape.
+        let mut remap = vec![None; file.items.len()];
+        let mut next_id = 0;
+        for (id, retained) in keep.iter().enumerate() {
+            if *retained {
+                remap[id] = Some(next_id);
+                next_id += 1;
+            }
+        }
+        file.items.retain(|item| keep[item.id]);
+        file.roots = file.roots.iter().filter_map(|&id| remap[id]).collect();
+        for (id, item) in file.items.iter_mut().enumerate() {
+            item.id = id;
+            item.parent = item.parent.and_then(|pid| remap[pid]);
+            item.children = item.children.iter().filter_map(|&cid| remap[cid]).collect();
+        }
+    }
+    Ok(workspace)
 }
