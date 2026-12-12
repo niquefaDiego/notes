@@ -45,16 +45,72 @@ Write the yaml files for the official signed build in ADO.
 
 Write the yalm files for the official release pipeline n ADO.
 
+### Database
+
+- priority: medium
+
+Provision database.
+
 ## Feature work
 
 ### Sign up
+
+- priority: medium
 
 Implement sign up flow.
 
 ### Sign in/sign out
 
+- priority: medium
+
 Implement sign in and sign out flow.
 
 ### RBAC
 
+- priority: high
+
 Implement role based access control. Roles: admin, operator and customer.
+
+### Payments
+
+- priority: medium
+
+#### Integration with payment processor
+
+- [ ] Get and configure API keys.
+- [ ] Add payment model to database.
+- [ ] Implement integration.
+- [ ] Unit tests.
+- [ ] Deploy.
+- [ ] Do one payment for validation.
+
+### Inventory
+
+#### Inventory database schema
+
+#### Inventory CRUD
+
+### Orders
+
+#### Orders daatabase schema
+
+#### Orders CRUD
+
+### Shopping cart
+
+#### Add item to shopping card
+
+#### Create order
+
+
+### Referrals
+
+- priority: low
+
+Implement referral program.
+
+### Promocodes
+
+- priority: low
+
+Implement promotional codes program.

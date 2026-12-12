@@ -18,7 +18,7 @@ fn parses_example_todo_file() {
 
     assert_eq!(parsed.table_name, "ExampleTodoFile");
     assert_eq!(parsed.roots, vec![0]);
-    assert_eq!(parsed.items.len(), 11);
+    assert_eq!(parsed.items.len(), 25);
 
     let root = &parsed.items[0];
     assert_eq!(root.title, "MyProject");
@@ -41,6 +41,36 @@ fn parses_example_todo_file() {
     assert_eq!(bicep.level, 3);
     assert_eq!(bicep.parent, Some(2));
     assert_eq!(bicep.properties.get("priority").map(String::as_str), Some("high"));
+
+    let database = &parsed.items[7];
+    assert_eq!(database.title, "Database");
+    assert_eq!(database.parent, Some(2));
+    assert_eq!(database.properties.get("priority").map(String::as_str), Some("medium"));
+
+    let feature_work = &parsed.items[8];
+    assert_eq!(feature_work.title, "Feature work");
+    assert_eq!(feature_work.children.len(), 9);
+
+    let payments = &parsed.items[12];
+    assert_eq!(payments.title, "Payments");
+    assert_eq!(payments.parent, Some(8));
+    assert_eq!(payments.properties.get("priority").map(String::as_str), Some("medium"));
+    assert_eq!(payments.children, vec![13]);
+
+    let integration = &parsed.items[13];
+    assert_eq!(integration.title, "Integration with payment processor");
+    assert_eq!(integration.level, 4);
+    assert_eq!(integration.parent, Some(12));
+    assert!(integration.properties.is_empty());
+    assert_eq!(
+        integration.body,
+        "- [ ] Get and configure API keys.\n\
+         - [ ] Add payment model to database.\n\
+         - [ ] Implement integration.\n\
+         - [ ] Unit tests.\n\
+         - [ ] Deploy.\n\
+         - [ ] Do one payment for validation."
+    );
 }
 
 #[test]
@@ -127,9 +157,9 @@ fn tui_state_expands_top_two_levels_and_handles_vim_keys() {
     state.handle_key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE));
     assert_eq!(state.selected_item().unwrap().title, "Infrastructure");
 
-    // Expand with `l` -> 4 children appear (total 8 visible)
+    // Expand with `l` -> 5 children appear (total 9 visible)
     state.handle_key(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::NONE));
-    assert_eq!(state.visible.len(), 8);
+    assert_eq!(state.visible.len(), 9);
 
     // Move into first child with `l` -> Bicep files
     state.handle_key(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::NONE));
@@ -141,13 +171,13 @@ fn tui_state_expands_top_two_levels_and_handles_vim_keys() {
         other => panic!("expected OpenEditor, got {other:?}"),
     }
 
-    // `gg` jumps back to top; `O` expands all 11 items; `C` resets to top 2 levels (4 items)
+    // `gg` jumps back to top; `O` expands all 25 items; `C` resets to top 2 levels (4 items)
     state.handle_key(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::NONE));
     state.handle_key(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::NONE));
     assert_eq!(state.selected, 0);
 
     state.handle_key(KeyEvent::new(KeyCode::Char('O'), KeyModifiers::SHIFT));
-    assert_eq!(state.visible.len(), 11);
+    assert_eq!(state.visible.len(), 25);
 
     state.handle_key(KeyEvent::new(KeyCode::Char('C'), KeyModifiers::SHIFT));
     assert_eq!(state.visible.len(), 4);

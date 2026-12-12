@@ -23,9 +23,11 @@ fn queries_example_todo_file_operators_and_builtins() {
         &ws,
     )
     .unwrap();
-    assert_eq!(res.rows.len(), 4);
-    assert_eq!(res.rows[0].get("$title"), Some(&Value::String("Ev2 configuration".into())));
-    assert_eq!(res.rows[3].get("$title"), Some(&Value::String("Bicep files".into())));
+    assert_eq!(res.rows.len(), 5);
+    assert_eq!(res.rows[0].get("$title"), Some(&Value::String("RBAC".into())));
+    assert_eq!(res.rows[0].get("deadline"), Some(&Value::String(String::new())));
+    assert_eq!(res.rows[1].get("$title"), Some(&Value::String("Ev2 configuration".into())));
+    assert_eq!(res.rows[4].get("$title"), Some(&Value::String("Bicep files".into())));
 
     // Missing properties default to empty string
     let res = run_query(
@@ -33,7 +35,7 @@ fn queries_example_todo_file_operators_and_builtins() {
         &ws,
     )
     .unwrap();
-    assert_eq!(res.rows[0].get("Count"), Some(&Value::Int(6)));
+    assert_eq!(res.rows[0].get("Count"), Some(&Value::Int(13)));
 
     // $parent and $children dynamic access
     let res = run_query(
@@ -41,16 +43,18 @@ fn queries_example_todo_file_operators_and_builtins() {
         &ws,
     )
     .unwrap();
-    assert_eq!(res.rows.len(), 3);
+    assert_eq!(res.rows.len(), 9);
 
     let res = run_query(
         r#"ExampleTodoFile | where array_length($children) > 0 | project $title, child_count = array_length($children) | sort by child_count desc"#,
         &ws,
     )
     .unwrap();
-    assert_eq!(res.rows.len(), 3); // Infrastructure (4), MyProject (3), Feature work (3)
-    assert_eq!(res.rows[0].get("$title"), Some(&Value::String("Infrastructure".into())));
-    assert_eq!(res.rows[0].get("child_count"), Some(&Value::Int(4)));
+    assert_eq!(res.rows.len(), 7); // Root, Infrastructure, Feature work, Payments, Inventory, Orders, Shopping cart
+    assert_eq!(res.rows[0].get("$title"), Some(&Value::String("Feature work".into())));
+    assert_eq!(res.rows[0].get("child_count"), Some(&Value::Int(9)));
+    assert_eq!(res.rows[1].get("$title"), Some(&Value::String("Infrastructure".into())));
+    assert_eq!(res.rows[1].get("child_count"), Some(&Value::Int(5)));
 }
 
 #[test]
@@ -68,7 +72,7 @@ fn summarize_let_datetime_mv_expand_and_formats() {
     let res = run_query(q, &ws).unwrap();
     assert_eq!(res.rows.len(), 2);
     assert_eq!(res.rows[0].get("priority"), Some(&Value::String("high".into())));
-    assert_eq!(res.rows[0].get("total"), Some(&Value::Int(4)));
+    assert_eq!(res.rows[0].get("total"), Some(&Value::Int(5)));
 
     // Datetime comparison
     let q = r#"
@@ -87,7 +91,8 @@ fn summarize_let_datetime_mv_expand_and_formats() {
         | project child_title = child.$title
     "#;
     let res = run_query(q, &ws).unwrap();
-    assert_eq!(res.rows.len(), 4);
+    assert_eq!(res.rows.len(), 5);
+    assert_eq!(res.rows[4].get("child_title"), Some(&Value::String("Database".into())));
 
     // JSON and CSV formatting
     let json = format_result(&res, OutputFormat::Json).unwrap();
