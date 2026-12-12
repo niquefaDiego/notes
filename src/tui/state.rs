@@ -68,12 +68,11 @@ impl AppState {
             active_search: String::new(),
             status_message: None,
         };
-        state.expand_default_two_levels();
-        state.rebuild_visible();
+        state.expand_all();
         state
     }
 
-    /// Expands level-1 nodes so the top 2 levels of notes are visible by default.
+    /// Expands only level-1 nodes so the top 2 levels of notes are visible.
     pub fn expand_default_two_levels(&mut self) {
         self.expanded.clear();
         for (file_idx, file) in self.workspace.files.iter().enumerate() {
@@ -102,7 +101,7 @@ impl AppState {
             .map(|n| (self.workspace.files[n.file_idx].path.clone(), self.workspace.files[n.file_idx].items[n.item_id].title.clone()));
 
         self.workspace = workspace;
-        // Keep valid expansions; if nothing expanded yet, restore default 2-level expansion.
+        // Keep valid expansions; if nothing expanded yet, restore full expansion.
         self.expanded.retain(|&(fi, id)| {
             self.workspace
                 .files
@@ -111,9 +110,10 @@ impl AppState {
                 .is_some()
         });
         if self.expanded.is_empty() {
-            self.expand_default_two_levels();
+            self.expand_all();
+        } else {
+            self.rebuild_visible();
         }
-        self.rebuild_visible();
 
         if let Some((prev_path, prev_title)) = prev_key {
             if let Some(pos) = self.visible.iter().position(|n| {

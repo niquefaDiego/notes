@@ -18,7 +18,7 @@ pub struct Cli {
     pub query: Option<String>,
 
     /// Load notes matching a KQL predicate, including their ancestors
-    #[arg(long = "where", value_name = "PREDICATE")]
+    #[arg(short = 'w', long = "where", value_name = "PREDICATE")]
     pub where_clause: Option<String>,
 
     /// Output format for KQL query results

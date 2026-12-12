@@ -21,14 +21,9 @@ pub fn parse_script(input: &str) -> Result<Script, KqlParseError> {
     parser.parse_script()
 }
 
-/// Parses a standalone filter predicate, accepting `=` as an alias for `==`.
+/// Parses a standalone KQL filter predicate.
 pub fn parse_predicate(input: &str) -> Result<Expr, KqlParseError> {
-    let mut tokens = tokenize(input)?;
-    for token in &mut tokens {
-        if matches!(token.kind, TokenKind::Assign) {
-            token.kind = TokenKind::Eq;
-        }
-    }
+    let tokens = tokenize(input)?;
     let mut parser = Parser { tokens, pos: 0 };
     let expr = parser.parse_expr()?;
     if !parser.is_eof() {

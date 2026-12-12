@@ -5,7 +5,7 @@ A fast, terminal-based notes manager written in Rust. Organize your notes (proje
 ## Features
 
 - **Markdown-native notes** — Headings (`#`–`######`) define a hierarchy of notes with custom key-value properties and full Markdown bodies.
-- **Neovim-style TUI** — Split-pane interface with a collapsible tree (top 2 levels expanded by default) and pretty-printed Markdown preview.
+- **Neovim-style TUI** — Split-pane interface with a collapsible tree (all items expanded by default) and pretty-printed Markdown preview.
 - **Editor integration** — Press `Enter` on any note to jump straight to its exact line in your configured editor (defaults to `nvim`), and automatically reload changes when you return.
 - **Built-in KQL engine** — Run single-table and `union` KQL queries from `.kql` files or inline strings, outputting JSON or CSV.
 
@@ -51,7 +51,7 @@ notes --help
    notes C:\path\to\my-notes
 
    # Load matching notes and their ancestors, preserving the tree
-   notes MyNotes.md --where "priority = 'low'"
+   notes MyNotes.md --where "priority == 'low'"
    ```
 
 2. **Configure your default editor (optional):**
@@ -108,14 +108,14 @@ Define all Azure resources in Bicep files.
 
 ## Filtering Notes
 
-Use `--where` with a KQL predicate to load matching notes and their full ancestor chain, even when those ancestors do not match. Other notes are excluded; the tree and original document order are preserved. Matching a parent does not automatically include its descendants.
+Use `-w` / `--where` with a KQL predicate to load matching notes and their full ancestor chain, even when those ancestors do not match. Other notes are excluded; the tree and original document order are preserved. Matching a parent does not automatically include its descendants.
 
 ```powershell
-notes MyNotes.md --where "priority = 'low'"
+notes MyNotes.md -w "priority == 'low'"
 notes specs\ExampleTodoFile.md --where "priority == 'high' and isnotempty(deadline)"
 ```
 
-Both `=` and KQL's `==` are accepted for equality in `--where`. Other KQL expressions and built-in columns are supported too. Supply only the predicate, not a table name or pipeline. The filter is reapplied when reloading or returning from the editor, and runs before `--query` when both flags are supplied.
+Use KQL's `==` for equality in `--where`; single `=` is rejected. Other KQL expressions and built-in columns are supported too. Supply only the predicate, not a table name or pipeline. The filter is reapplied when reloading or returning from the editor, and runs before `--query` when both flags are supplied.
 
 Priority colors are green for `low`, yellow for `medium`, light red for `high`, and red for `critical`. Other values have no priority coloring.
 

@@ -144,22 +144,28 @@ fn config_roundtrip_and_editor_invocations() {
 }
 
 #[test]
-fn tui_state_expands_top_two_levels_and_handles_vim_keys() {
+fn tui_state_expands_all_items_by_default_and_handles_vim_keys() {
     let ws = load_workspace(&Path::new("specs").join("ExampleTodoFile.md")).unwrap();
     let mut state = AppState::new(ws, "nvim".to_string());
 
-    // Top 2 levels visible: MyProject (L1), Design (L2), Infrastructure (L2), Feature work (L2)
-    assert_eq!(state.visible.len(), 4);
+    assert_eq!(state.visible.len(), 25);
+    assert!(state.visible.iter().filter(|node| node.has_children).all(|node| node.is_expanded));
     assert_eq!(state.selected_item().unwrap().title, "MyProject");
 
-    // Move down twice with `j` to Infrastructure
-    state.handle_key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE));
-    state.handle_key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE));
+    for _ in 0..state.visible.len() {
+        if state.selected_item().unwrap().title == "Infrastructure" {
+            break;
+        }
+        state.handle_key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE));
+    }
     assert_eq!(state.selected_item().unwrap().title, "Infrastructure");
 
-    // Expand with `l` -> 5 children appear (total 9 visible)
+    state.handle_key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::NONE));
+    assert_eq!(state.visible.len(), 20);
+
+    // Expand with `l` -> 5 children reappear
     state.handle_key(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::NONE));
-    assert_eq!(state.visible.len(), 9);
+    assert_eq!(state.visible.len(), 25);
 
     // Move into first child with `l` -> Bicep files
     state.handle_key(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::NONE));
@@ -190,6 +196,33 @@ fn tui_state_expands_top_two_levels_and_handles_vim_keys() {
 }
 
 #[test]
+fn tui_default_expansion_includes_all_levels_and_files_and_reload_fallback() {
+    let files = ["First.md", "Second.md"]
+        .iter()
+        .map(|path| {
+            parse_markdown(
+                Path::new(path),
+                "# Root\n\n## Two\n\n### Three\n\n#### Four\n\n##### Five\n\n###### Six\n",
+            )
+            .unwrap()
+        })
+        .collect();
+    let workspace = notes::model::Workspace { files };
+    let mut state = AppState::new(workspace.clone(), "nvim".into());
+    assert_eq!(
+        state.visible.iter().map(|node| node.depth).collect::<Vec<_>>(),
+        [0, 1, 2, 3, 4, 5, 0, 1, 2, 3, 4, 5]
+    );
+    state.reload_workspace(workspace.clone());
+    assert_eq!(state.visible.len(), 12);
+    state.expanded.clear();
+    state.rebuild_visible();
+    assert_eq!(state.visible.len(), 2);
+    state.reload_workspace(workspace);
+    assert_eq!(state.visible.len(), 12);
+}
+
+#[test]
 fn where_filter_keeps_matching_notes_and_all_ancestors_with_valid_tree_indices() {
     let dir = TempDir::new().unwrap();
     let path = dir.path().join("Notes.md");
@@ -201,7 +234,7 @@ fn where_filter_keeps_matching_notes_and_all_ancestors_with_valid_tree_indices()
     )
     .unwrap();
     let original = load_workspace(&path).unwrap();
-    let ws = load_workspace_filtered(&path, Some("priority = 'low'")).unwrap();
+    let ws = load_workspace_filtered(&path, Some("priority == 'low'")).unwrap();
     let file = &ws.files[0];
     let titles: Vec<_> = file.items.iter().map(|item| item.title.as_str()).collect();
     assert_eq!(titles, ["Root", "Parent", "Match", "Other match"]);
@@ -219,7 +252,6 @@ fn where_filter_keeps_matching_notes_and_all_ancestors_with_valid_tree_indices()
     }
 
     let mut state = AppState::new(ws, "nvim".into());
-    state.expand_all();
     assert_eq!(
         state.visible.iter().map(|node| node.depth).collect::<Vec<_>>(),
         [0, 1, 2, 2]
